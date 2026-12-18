@@ -14,6 +14,8 @@ __pycache__
 .venv
 venv
 *.egg-info
+.storage/
+apps/web/.storage/
 .pytest_cache
 .ruff_cache
 .coverage
