@@ -77,11 +77,15 @@ Last updated: 2026-12-18
 | | | |
 |---|---|---|
 | In-dashboard chat (test harness) | ✅ | Streams through the agent service |
+| Voice input in chat (browser STT via Web Speech API) | ✅ | Chrome/Safari get live interim transcription free |
+| Voice input fallback (server STT via Whisper) | 🟡 | Endpoint live; lights up when `OPENAI_API_KEY` is set on the agent |
+| Voice output (TTS via Web Speech Synthesis) | ✅ | Per-user "Read aloud" toggle in the chat panel |
+| Language: en-US, en-IN, hi-IN | ✅ | Selector in chat panel; passes to STT + TTS |
 | Public web-chat widget | 🔴 | Embed code generator + public endpoint pending |
 | WhatsApp Cloud API | 🔴 | env vars reserved; webhook route + template mgmt TBD |
 | Gmail (OAuth) | 🔴 | env vars reserved |
 | Google Calendar | 🔴 | env vars reserved |
-| Voice (Retell / Vapi / Twilio) | 🔴 | env vars reserved |
+| Voice *employees* (inbound phone calls via Retell / Vapi / Twilio) | 🔴 | separate from voice input above — needs provider account + webhook route |
 
 Every channel ingress will funnel into the same `/v1/chat` entry point; the
 agent loop does not care about the channel.

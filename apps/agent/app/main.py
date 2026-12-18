@@ -3,7 +3,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse, JSONResponse
 from pydantic import BaseModel, Field
 
@@ -11,6 +11,7 @@ from .config import settings
 from .db import close_pool, get_pool
 from .orchestrator import run_chat_stream
 from .rag import ingest_document
+from .stt import TranscriptionDisabled, transcribe_audio
 
 
 @asynccontextmanager
@@ -84,6 +85,39 @@ class IngestRequest(BaseModel):
     file_path: str
     mime_type: str | None = None
     user_id: str | None = None
+
+
+MAX_AUDIO_BYTES = 25 * 1024 * 1024
+
+
+@app.post("/v1/transcribe")
+async def transcribe(
+    x_agent_key: str | None = Header(default=None),
+    file: UploadFile = File(...),
+    language: str = Form("en"),
+    organization_id: str = Form(...),
+    employee_id: str | None = Form(default=None),
+    user_id: str | None = Form(default=None),
+):
+    _verify_shared_secret(x_agent_key)
+    data = await file.read()
+    if len(data) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="audio_too_large")
+    try:
+        text = await transcribe_audio(
+            organization_id=organization_id,
+            employee_id=employee_id,
+            user_id=user_id,
+            filename=file.filename or "clip.webm",
+            content_type=file.content_type or "audio/webm",
+            data=data,
+            language=language,
+        )
+    except TranscriptionDisabled as e:
+        return JSONResponse(status_code=503, content={"error": "transcription_disabled", "detail": str(e)})
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse(status_code=500, content={"error": "transcription_failed", "detail": str(e)})
+    return {"ok": True, "text": text}
 
 
 @app.post("/v1/ingest")
