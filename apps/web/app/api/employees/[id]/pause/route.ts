@@ -1,0 +1,21 @@
+import { NextResponse } from "next/server";
+import { requireActiveOrg } from "@/lib/auth";
+import { withTenant } from "@/lib/db";
+
+export async function POST(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id } = await params;
+  const { user, membership } = await requireActiveOrg();
+  await withTenant(
+    { organizationId: membership.organizationId, userId: user.id },
+    async (c) => {
+      await c.query(
+        "update ai_employees set status = 'paused', updated_at = now() where id = $1 and organization_id = $2",
+        [id, membership.organizationId],
+      );
+    },
+  );
+  return NextResponse.redirect(new URL(`/dashboard/employees/${id}`, req.url), 303);
+}
