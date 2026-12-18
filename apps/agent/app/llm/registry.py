@@ -30,4 +30,9 @@ def get_adapter(provider: str) -> LLMAdapter:
         from .google_adapter import GoogleAdapter
         return GoogleAdapter(api_key=settings.google_api_key)
 
+    if provider == "echo":
+        # DEV ONLY — no real inference. Selected by DEFAULT_CHAT_MODEL=echo/mock.
+        from .echo_adapter import EchoAdapter
+        return EchoAdapter()
+
     raise ProviderNotConfigured(f"unknown provider: {provider}")

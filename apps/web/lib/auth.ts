@@ -20,8 +20,27 @@ export interface Membership {
 /**
  * Resolve the authenticated user from the Supabase auth cookie.
  * Returns null if not signed in.
+ *
+ * Dev shortcut: when DEV_AUTO_LOGIN=1 and a `dev_user_id` cookie is set, trust
+ * that id instead of Supabase. The /api/dev/login route provisions the cookie
+ * and seeds the user+org. Never enable this in production.
  */
 export async function getSessionUser(): Promise<SessionUser | null> {
+  if (process.env.DEV_AUTO_LOGIN === "1") {
+    const { cookies } = await import("next/headers");
+    const jar = await cookies();
+    const devId = jar.get("dev_user_id")?.value;
+    if (devId) {
+      const rows = await serviceQuery<{ id: string; email: string; full_name: string | null }>(
+        "select id, email, full_name from users where id = $1",
+        [devId],
+      );
+      if (rows[0]) {
+        return { id: rows[0].id, email: rows[0].email, fullName: rows[0].full_name };
+      }
+    }
+  }
+
   const sb = await supabaseServer();
   const {
     data: { user },
