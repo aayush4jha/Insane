@@ -26,6 +26,8 @@ class EmployeeContext:
     version_id: str
     status: str
     tool_codes: list[str] = field(default_factory=list)
+    # tool_code → requires_approval
+    tool_approvals: dict[str, bool] = field(default_factory=dict)
     has_knowledge: bool = False
 
 
@@ -45,10 +47,11 @@ async def load_employee_context(organization_id: str, employee_id: str) -> Emplo
             return None
 
         tool_rows = await conn.fetch(
-            "select tool_code from employee_tools where employee_id = $1 and enabled = true",
+            "select tool_code, requires_approval from employee_tools where employee_id = $1 and enabled = true",
             employee_id,
         )
         tool_codes = [r["tool_code"] for r in tool_rows]
+        tool_approvals = {r["tool_code"]: bool(r["requires_approval"]) for r in tool_rows}
 
         kb_row = await conn.fetchrow(
             "select 1 from employee_knowledge where employee_id = $1 limit 1",
@@ -67,6 +70,7 @@ async def load_employee_context(organization_id: str, employee_id: str) -> Emplo
         version_id=str(row["version_id"]),
         status=row["status"],
         tool_codes=tool_codes,
+        tool_approvals=tool_approvals,
         has_knowledge=has_kb,
     )
 
@@ -293,7 +297,8 @@ async def run_chat_stream(
                 result = await _execute_tool(
                     organization_id=organization_id, user_id=user_id,
                     employee_id=employee_id, conversation_id=conversation_id,
-                    tool_call=tc, allowed=ctx.tool_codes,
+                    session_id=session_id, tool_call=tc,
+                    allowed=ctx.tool_codes, approvals=ctx.tool_approvals,
                 )
                 history.append(ChatMessage(role="tool", tool_call_id=tc.id, content=json.dumps(result)))
                 await persist_message(
@@ -329,22 +334,89 @@ async def run_chat_stream(
         yield f"\n\n[agent crashed: {e}]"
 
 
+def _hash_args(args: dict) -> str:
+    import hashlib, json as _json
+    return hashlib.sha256(_json.dumps(args, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
 async def _execute_tool(
     *, organization_id: str, user_id: str | None, employee_id: str,
-    conversation_id: str, tool_call: ToolCall, allowed: list[str],
+    conversation_id: str, session_id: str, tool_call: ToolCall,
+    allowed: list[str], approvals: dict[str, bool],
 ) -> dict:
-    # Find the definition by function-name (OpenAI/Anthropic use the `name` field, not our `code`).
+    """Validate permission → check for approval if required → execute.
+
+    Approval flow:
+      1. If this tool is marked requires_approval, look for a prior decision on
+         the same (session, tool_code, args hash). An approval row carries over
+         the pending/approved/rejected decision.
+      2. If none exists, create a `pending` approval_request and return a
+         pending result to the LLM, which tells the human "I've requested
+         approval to do X."
+      3. If a human later approves, next time the agent tries this same call
+         it finds the row and executes.
+    """
     defn = next((d for d in TOOL_REGISTRY.values() if d.name == tool_call.name), None)
     if not defn:
         return {"ok": False, "error": f"unknown tool: {tool_call.name}"}
     if defn.code not in allowed:
         return {"ok": False, "error": f"tool not permitted for this employee: {defn.code}"}
 
+    needs_approval = approvals.get(defn.code, defn.requires_approval_default)
+    args = tool_call.arguments or {}
+    if needs_approval:
+        args_hash = _hash_args(args)
+        async with tenant_conn(organization_id, user_id) as conn:
+            prior = await conn.fetchrow(
+                """
+                select id, status
+                  from approval_requests
+                 where organization_id = $1 and employee_id = $2 and tool_code = $3
+                   and (tool_args->>'__hash') = $4
+                   and status in ('pending', 'approved', 'rejected')
+                 order by requested_at desc
+                 limit 1
+                """,
+                organization_id, employee_id, defn.code, args_hash,
+            )
+            if prior is None:
+                reason = args.get("_reason") or f"Agent wants to call {defn.code}"
+                tagged = dict(args); tagged["__hash"] = args_hash
+                row = await conn.fetchrow(
+                    """
+                    insert into approval_requests
+                      (organization_id, session_id, employee_id, tool_code, tool_args, reason)
+                    values ($1, $2, $3, $4, $5, $6)
+                    returning id
+                    """,
+                    organization_id, session_id, employee_id, defn.code,
+                    __import__("json").dumps(tagged), str(reason),
+                )
+                await conn.execute(
+                    "update agent_sessions set status = 'awaiting_approval' where id = $1",
+                    session_id,
+                )
+                return {
+                    "ok": False,
+                    "pending_approval": True,
+                    "approval_id": str(row["id"]),
+                    "message": "This action requires human approval. The request has been queued.",
+                }
+            if prior["status"] == "pending":
+                return {
+                    "ok": False, "pending_approval": True,
+                    "approval_id": str(prior["id"]),
+                    "message": "Still awaiting human approval for this exact action.",
+                }
+            if prior["status"] == "rejected":
+                return {"ok": False, "rejected": True, "message": "A human rejected this action."}
+            # approved → fall through and execute
+
     ctx = ToolExecutionContext(
         organization_id=organization_id, employee_id=employee_id,
         user_id=user_id, conversation_id=conversation_id,
     )
     try:
-        return await defn.execute(ctx, tool_call.arguments or {})
+        return await defn.execute(ctx, args)
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": f"tool_crashed: {e}"}

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
   BookOpen, Bot, CreditCard, LayoutDashboard, LifeBuoy, LineChart,
-  MessageSquare, Plug, Settings, ShoppingBag, Users, Workflow,
+  MessageSquare, Plug, Settings, ShieldCheck, ShoppingBag, Users, Workflow,
 } from "lucide-react";
 
 const nav = [
@@ -14,6 +14,7 @@ const nav = [
   { href: "/dashboard/marketplace", icon: ShoppingBag, label: "Marketplace" },
   { href: "/dashboard/conversations", icon: MessageSquare, label: "Conversations" },
   { href: "/dashboard/leads", icon: Users, label: "Leads & Customers" },
+  { href: "/dashboard/approvals", icon: ShieldCheck, label: "Approvals" },
   { href: "/dashboard/workflows", icon: Workflow, label: "Workflows" },
   { href: "/dashboard/knowledge", icon: BookOpen, label: "Knowledge Base" },
   { href: "/dashboard/integrations", icon: Plug, label: "Integrations" },
