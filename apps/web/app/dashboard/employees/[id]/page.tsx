@@ -115,8 +115,9 @@ export default async function EmployeeDetailPage({
               <CardTitle className="text-base">Channels</CardTitle>
               <CardDescription>Where this employee can be reached.</CardDescription>
             </CardHeader>
-            <CardContent className="text-sm text-muted-foreground">
-              Web chat is available for drafts. WhatsApp, email and voice open once activated and integrations are connected.
+            <CardContent className="text-sm text-muted-foreground space-y-2">
+              <div><Link href={`/dashboard/employees/${emp.id}/widget`} className="underline">Install the web chat widget</Link></div>
+              <div className="text-xs">WhatsApp, email and voice open once their integrations are connected.</div>
             </CardContent>
           </Card>
         </div>
