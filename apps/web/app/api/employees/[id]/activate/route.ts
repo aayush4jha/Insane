@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireActiveOrg } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
+import { recordAudit } from "@/lib/audit";
 
 export async function POST(
   req: Request,
@@ -17,5 +18,9 @@ export async function POST(
       );
     },
   );
+  await recordAudit({
+    organizationId: membership.organizationId, userId: user.id,
+    action: "employee.activate", entityType: "ai_employee", entityId: id,
+  });
   return NextResponse.redirect(new URL(`/dashboard/employees/${id}`, req.url), 303);
 }

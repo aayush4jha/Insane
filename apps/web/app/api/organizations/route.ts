@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
+import { recordAudit } from "@/lib/audit";
 
 const Body = z.object({
   name: z.string().min(2).max(80),
@@ -69,6 +70,11 @@ export async function POST(req: Request) {
     );
 
     await client.query("commit");
+    await recordAudit({
+      organizationId: orgId, userId: user.id,
+      action: "organization.create", entityType: "organization", entityId: orgId,
+      diff: { name, slug, industry, country },
+    });
     return NextResponse.json({ id: orgId, slug }, { status: 201 });
   } catch (e) {
     await client.query("rollback");

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireActiveOrg, requireRole } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
+import { recordAudit } from "@/lib/audit";
 
 const Body = z.object({ decision: z.enum(["approved", "rejected"]) });
 
@@ -36,5 +37,9 @@ export async function POST(
     },
   );
   if (!ok) return NextResponse.json({ error: "not_found_or_already_decided" }, { status: 404 });
+  await recordAudit({
+    organizationId: membership.organizationId, userId: user.id,
+    action: `approval.${parsed.data.decision}`, entityType: "approval_request", entityId: id,
+  });
   return NextResponse.json({ ok: true });
 }

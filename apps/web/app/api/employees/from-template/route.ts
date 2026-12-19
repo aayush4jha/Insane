@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireActiveOrg } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
+import { recordAudit } from "@/lib/audit";
 import { MARKETPLACE_TEMPLATES } from "@/app/dashboard/marketplace/page";
 
 export async function POST(req: Request) {
@@ -64,5 +65,10 @@ export async function POST(req: Request) {
   if (!employeeId) {
     return NextResponse.redirect(new URL("/dashboard/billing?reason=plan_limit", req.url), 303);
   }
+  await recordAudit({
+    organizationId: membership.organizationId, userId: user.id,
+    action: "employee.from_template", entityType: "ai_employee", entityId: employeeId,
+    diff: { template_code: tmpl.code },
+  });
   return NextResponse.redirect(new URL(`/dashboard/employees/${employeeId}`, req.url), 303);
 }

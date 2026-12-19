@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireActiveOrg } from "@/lib/auth";
 import { withTenant } from "@/lib/db";
+import { recordAudit } from "@/lib/audit";
 
 const Body = z.object({
   name: z.string().min(2).max(80),
@@ -56,6 +57,11 @@ export async function POST(req: Request) {
         return empId;
       },
     );
+    await recordAudit({
+      organizationId: membership.organizationId, userId: user.id,
+      action: "employee.create", entityType: "ai_employee", entityId: id,
+      diff: { name: b.name, role: b.role },
+    });
     return NextResponse.json({ id }, { status: 201 });
   } catch (e) {
     if ((e as Error).message === "plan_limit_reached") {
