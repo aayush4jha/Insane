@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from .config import settings
 from .db import close_pool, get_pool
+from .logging import error as log_error, info as log_info, new_request_id, reset_context, set_context
 from .orchestrator import run_chat_stream
 from .rag import ingest_document
 from .stt import TranscriptionDisabled, transcribe_audio
@@ -17,11 +18,27 @@ from .stt import TranscriptionDisabled, transcribe_audio
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await get_pool()
+    log_info("agent_startup", default_model=settings.default_chat_model)
     yield
     await close_pool()
 
 
 app = FastAPI(title="Workforce AI agent service", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def request_id_middleware(request: Request, call_next):
+    rid = request.headers.get("x-request-id") or new_request_id()
+    token = set_context(request_id=rid, route=request.url.path, method=request.method)
+    try:
+        response = await call_next(request)
+    except Exception as e:
+        log_error("unhandled_exception", error=str(e), type=type(e).__name__)
+        raise
+    finally:
+        reset_context(token)
+    response.headers["x-request-id"] = rid
+    return response
 
 
 def _verify_shared_secret(x_agent_key: str | None) -> None:
