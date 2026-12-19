@@ -4,7 +4,7 @@ Honest, per-area status against the master product spec.
 
 Legend: ✅ working · 🟡 partial (code paths exist, needs config / UI polish / tests) · 🔴 stubbed or absent
 
-Last updated: 2026-12-18
+Last updated: 2026-12-19 (through stage 17)
 
 ---
 
@@ -13,12 +13,12 @@ Last updated: 2026-12-18
 | Item | Status | Notes |
 |---|---|---|
 | Monorepo layout (`apps/web`, `apps/agent`, `infra/sql`) | ✅ | |
-| Postgres schema | ✅ | 30+ tables; see `infra/sql/0001_init.sql` |
+| Postgres schema | ✅ | 30+ tables plus `widgets` + `whatsapp_numbers`; see `infra/sql/` |
 | pgvector + IVFFlat index | ✅ | 1536-dim (OpenAI small). Swap index + col width if changing model |
-| Row-Level Security | ✅ | Every tenant table; session vars `app.organization_id` / `app.user_id` |
+| Row-Level Security | ✅ | Every tenant table; session vars `app.organization_id` / `app.user_id`. Verified by the stage-16 integration tests |
 | Seed plans | ✅ | starter / growth / business / enterprise |
-| docker-compose (Postgres + Redis) | ✅ | |
-| `.env.example` | ✅ | Every provider the spec mentions |
+| docker-compose (Postgres + Redis) | ✅ | Postgres bound on host port 5433 to avoid local collisions |
+| `.env.example` | ✅ | Every provider the spec mentions, plus `APP_ENCRYPTION_KEY`, `PLATFORM_ADMIN_EMAILS`, `WHATSAPP_APP_SECRET` |
 | Migrations runner / tool | 🔴 | Run `psql -f` manually for now. Add sqitch/goose when repo stabilises |
 
 ## 2 · Multi-tenant auth & orgs
@@ -29,9 +29,9 @@ Last updated: 2026-12-18
 | Users table sync on sign-in | ✅ | `POST /api/auth/sync` |
 | Organization create (slug, country, 14-day trial) | ✅ | |
 | Memberships & roles | ✅ | `owner/admin/manager/employee/analyst`; `requireRole` helper |
-| RBAC enforced server-side | 🟡 | `requireActiveOrg` gates every tenant handler; fine-grained permission matrix not yet wired into every route |
+| RBAC enforced server-side | 🟡 | `requireActiveOrg` gates every tenant handler; fine-grained permission matrix is spread across routes rather than one central policy |
 | Team invitations | 🔴 | UI placeholder in settings; endpoint TBD |
-| Audit log writes | 🔴 | Table exists; app routes don't emit yet |
+| Audit log writes | ✅ | `recordAudit` wrapper; every state-changing route emits one. Audit view in Settings |
 
 ## 3 · AI employees
 
@@ -39,97 +39,84 @@ Last updated: 2026-12-18
 |---|---|---|
 | Marketplace templates | ✅ | 4 employees (Sales, Support, Receptionist, Operations) with real instructions |
 | Hire-from-template | ✅ | Clones template into a draft + v1 version row in one txn |
-| Custom employee builder | 🟡 | Name/role/instructions form live. Multi-step (knowledge/tools/channels) screens pending |
+| Custom employee builder | 🟡 | Name/role/instructions form live. Multi-step channel-picker UI pending |
 | Versioning + rollback | 🟡 | Schema supports; UI only shows current version |
 | Activate / pause / archive | 🟡 | activate + pause work; archive UI TBD |
-| Per-employee knowledge assignment | 🔴 | `employee_knowledge` schema ready; UI pending |
-| Per-employee tool assignment & approvals | 🔴 | `employee_tools` schema ready; UI pending |
+| Per-employee knowledge assignment | ✅ | `/employees/[id]/knowledge` KB picker |
+| Per-employee tool assignment & approvals | 🟡 | Approval requests surface in `/dashboard/approvals`; per-employee tool enable/disable UI pending |
 
 ## 4 · Agent engine
 
 | | | |
 |---|---|---|
-| LLM adapter (OpenAI + Anthropic + Gemini) | ✅ | REST-only; no SDK lock-in |
-| Streaming + tool-calling | ✅ | OpenAI & Anthropic streaming; Gemini non-streaming for now |
-| Agent loop (plan → tools → observe) with iteration limit | ✅ | `max_tool_iterations` default 10 |
-| System prompt + retrieved context framing | ✅ | Retrieval marked as reference, not instructions — prompt-injection defence |
-| Agent session tracing | ✅ | `agent_sessions` row per turn, token & iteration counts |
-| Tool permission re-check at exec time | ✅ | `_execute_tool` rejects any tool not in `employee_tools` (plus `knowledge.search` + `handoff.escalate` as implicit safe defaults) |
-| Human-in-the-loop approvals | 🟡 | Table + tool flag exist; the loop does not yet pause for them (next iteration) |
-| Per-org token / cost budget | 🔴 | Usage rows written; enforcement TBD |
-| Evaluation / regression harness | 🔴 | |
+| Streaming agent loop | ✅ | `apps/agent` FastAPI with per-tenant Postgres pool |
+| Provider adapters | ✅ | OpenAI, Anthropic (streaming+tools), Gemini (non-streaming), Echo (dev) |
+| Tool calling | ✅ | Registry: `crm.create_lead`, `knowledge.search`, `handoff.escalate`, `gmail.send_email`, `calendar.create_event`, `calendar.find_free_time` |
+| Human approvals in the loop | ✅ | Pause → `approval_requests` → resume on decide |
+| RAG retrieval | ✅ | Chunk, embed, cosine search over pgvector; wired into the agent's system prompt |
+| Usage accounting | ✅ | Per-message tokens; per-session roll-up in `agent_sessions` |
 
-## 5 · Knowledge base & RAG
+## 5 · Channels
 
 | | | |
 |---|---|---|
-| KB collections | 🟡 | Create + list live; rename/delete UI pending |
-| Document ingest (PDF / DOCX / HTML / TXT) | ✅ | Parsers in `app/rag/parse.py`; agent service `POST /v1/ingest` |
-| Chunking | ✅ | Paragraph > sentence pack with overlap |
-| Embeddings | ✅ | Batched (64/req); OpenAI small by default |
-| Vector search | ✅ | pgvector cosine with KB-scope filter |
-| Upload UI from the dashboard | 🔴 | Ingest endpoint takes `file_path`; the browser upload → S3 → ingest pipeline is next |
-| Website crawl | 🔴 | |
-| Re-indexing on model change | 🔴 | Ingest is idempotent per doc; batch re-embed utility TBD |
+| Internal test chat (dashboard) | ✅ | STT + TTS toggles |
+| Public web widget | ✅ | `/widget.js` embed, per-org public key, CORS allow-list, rate limit |
+| WhatsApp Business (Cloud API) | ✅ | Per-employee connect, `X-Hub-Signature-256` verify, inbound → agent → reply via Graph v22.0 |
+| Gmail (agent tool) | ✅ | Requires approval by default |
+| Google Calendar (agent tool) | ✅ | Create event + free-busy lookup |
+| Voice (Retell/Vapi/Twilio) | 🔴 | env reserved; not wired |
 
-## 6 · Communication channels
+## 6 · Knowledge base
 
 | | | |
 |---|---|---|
-| In-dashboard chat (test harness) | ✅ | Streams through the agent service |
-| Voice input in chat (browser STT via Web Speech API) | ✅ | Chrome/Safari get live interim transcription free |
-| Voice input fallback (server STT via Whisper) | 🟡 | Endpoint live; lights up when `OPENAI_API_KEY` is set on the agent |
-| Voice output (TTS via Web Speech Synthesis) | ✅ | Per-user "Read aloud" toggle in the chat panel |
-| Language: en-US, en-IN, hi-IN | ✅ | Selector in chat panel; passes to STT + TTS |
-| Public web-chat widget | 🔴 | Embed code generator + public endpoint pending |
-| WhatsApp Cloud API | 🔴 | env vars reserved; webhook route + template mgmt TBD |
-| Gmail (OAuth) | 🔴 | env vars reserved |
-| Google Calendar | 🔴 | env vars reserved |
-| Voice *employees* (inbound phone calls via Retell / Vapi / Twilio) | 🔴 | separate from voice input above — needs provider account + webhook route |
+| Upload UI (txt / md / pdf / docx / html) | ✅ | Per KB; status polling; agent ingest pipeline |
+| Per-document chunking + embedding | ✅ | Paragraph > sentence chunker with overlap |
+| Per-employee KB assignment | ✅ | |
+| Re-index / delete controls | 🟡 | Delete works; forced re-index UI pending |
 
-Every channel ingress will funnel into the same `/v1/chat` entry point; the
-agent loop does not care about the channel.
-
-## 7 · Integrations & tools
+## 7 · Workflows
 
 | | | |
 |---|---|---|
-| Integrations catalog page | ✅ | 9 providers listed with connection status |
-| OAuth / credential storage | 🟡 | Tables + encryption shape ready (`integration_credentials.encrypted_*`); OAuth flows not implemented |
-| Built-in tools: `knowledge.search`, `crm.create_lead`, `handoff.escalate` | ✅ | |
-| Provider-specific tools (Gmail send, Calendar book, HubSpot upsert, …) | 🔴 | Framework ready — each lands as a new `ToolDefinition` |
+| Schema (workflows + versions + executions) | ✅ | |
+| Linear step executor | ✅ | `log`, `sleep`, `http.request`, `agent.ask` — writes per-step trace |
+| CRUD + status (draft / active / paused) | ✅ | |
+| JSON graph editor | ✅ | Textarea with validation + version-on-save |
+| React-Flow visual builder | 🔴 | |
+| Scheduled / webhook triggers | 🟡 | Manual runs work; HTTP-webhook trigger not surfaced yet |
 
-## 8 · Workflow automation
-
-| | | |
-|---|---|---|
-| Tables for workflows / versions / executions | ✅ | |
-| Visual builder (React Flow) | 🔴 | |
-| Trigger runners | 🔴 | |
-
-## 9 · SaaS billing
+## 8 · Payments
 
 | | | |
 |---|---|---|
-| Plans + subscriptions tables | ✅ | |
-| 14-day trial on signup | ✅ | |
-| Plan-limit enforcement on employee create | ✅ | |
-| Razorpay / Stripe checkout | 🔴 | env vars reserved |
-| Invoice download, webhooks, upgrades/downgrades | 🔴 | |
-| Usage-based line items | 🟡 | `usage_records` writes happen; aggregation + invoice line TBD |
+| Razorpay order → Checkout.js → verify | ✅ | |
+| Razorpay webhook signature verification | ✅ | Invoice + subscription update |
+| Stripe | 🔴 | |
 
-## 10 · Super admin panel
+## 9 · Integrations
 
 | | | |
 |---|---|---|
-| | 🔴 | separate `/admin` app not started |
+| Google Workspace OAuth (Gmail + Calendar) | ✅ | Authorization Code + offline access + refresh; AES-256-GCM token encryption shared TS ↔ Python |
+| WhatsApp Business | ✅ | per-employee, see Channels |
+| Razorpay | ✅ | |
+| HubSpot / Salesforce / Shopify / Slack / Stripe | 🔴 | Catalog entries only |
+
+## 10 · Admin
+
+| | | |
+|---|---|---|
+| Platform admin panel (`/admin`) | ✅ | Allow-list via `PLATFORM_ADMIN_EMAILS`; overview + orgs list + org detail + suspend/restore |
 
 ## 11 · Observability & ops
 
 | | | |
 |---|---|---|
-| Structured logging | 🟡 | FastAPI default; add JSON logs + request ids |
-| Sentry hook | 🔴 | env var reserved |
+| Structured logging | ✅ | JSON-lines logger on both services, request-id in context |
+| Request-id correlation | ✅ | Middleware (web) + FastAPI middleware (agent); echoed in response header |
+| Sentry hook | ✅ | Tiny envelope POST on error-level events; swallow failures |
 | OpenTelemetry tracing | 🔴 | env var reserved |
 | CI pipeline | 🔴 | |
 
@@ -137,25 +124,59 @@ agent loop does not care about the channel.
 
 | | | |
 |---|---|---|
-| Unit | 🔴 | |
-| Integration (DB RLS, agent loop) | 🔴 | |
+| Vitest runner wired (`npm test`) | ✅ | |
+| Tenant-isolation integration tests | ✅ | 4 cases: visibility, switching, cross-tenant write under WITH CHECK, no-var-set empty read |
+| Agent-loop unit tests | 🔴 | |
 | Playwright end-to-end | 🔴 | |
 
 ---
 
 ## What's commercially launch-ready today
 
-Nothing yet. Readiness requires: (a) at least one real channel other than the
-test chat, (b) one real payment flow (Razorpay), (c) upload-from-browser for
-knowledge, (d) OAuth for Gmail + Calendar so the Receptionist can actually
-book, (e) a minimum test suite covering tenant isolation. That shortlist is the
-next milestone, not a rewrite.
+The platform now handles the end-to-end sales / support loop for an Indian
+SMB that wants to put an AI on their website and/or WhatsApp:
 
-## What's useful today
+- **Hire an AI employee** from a template, assign instructions + a knowledge
+  base, and talk to it in the dashboard (streamed, voice-optional).
+- **Put it on your website** via a one-line embed script with per-widget
+  branding, CORS, and a rate limit.
+- **Put it on WhatsApp** by pasting a Meta phone-number id + access token;
+  inbound messages route per-employee and replies go out via Graph API.
+- **Let it send email or book meetings** via the Gmail + Calendar OAuth
+  integration — approvals keep a human in the loop by default.
+- **Automate it** with a linear workflow executor you can trigger manually.
+- **Charge for it** — Razorpay checkout upgrades the plan and the webhook
+  reconciles invoices.
+- **Operate it** — platform admin panel, suspend/restore, cross-tenant usage.
+- **Audit it** — every state-changing write lands in `audit_logs`, every
+  request has a correlatable id, errors forward to Sentry.
 
-- You can read every table and policy and decide whether this shape fits.
-- You can bring up Postgres, run both services, create an org, hire a template
-  employee, and chat with it end-to-end if an LLM key is in `.env`.
-- The agent loop already enforces tool permissions, writes usage, traces
-  sessions, and keeps retrieved knowledge separate from instructions (no
-  prompt-injection pass-through).
+## Known gaps before a public launch
+
+- Supabase auth needs real project credentials in env; dev-mode cookie bypass
+  must be off (`DEV_AUTO_LOGIN=1` guard).
+- Fine-grained role matrix is enforced inline per-route; needs a central
+  policy map before adding a lot more endpoints.
+- Voice (Retell / Vapi / Twilio) is still env-only.
+- The workflow builder is JSON-in-a-textarea; a visual builder is still a
+  future stage.
+- No CI, no Playwright, no unit tests on the agent loop. Tenant-isolation is
+  covered but that's the only automated safety net.
+- Token encryption uses `APP_ENCRYPTION_KEY`; for production it should move
+  to KMS / envelope encryption (the crypto layer is isolated to swap in).
+
+## Reproducing the stack locally
+
+```bash
+docker compose up -d                   # Postgres :5433 + Redis
+psql $DATABASE_URL -f infra/sql/0001_init.sql
+psql $DATABASE_URL -f infra/sql/0002_rls.sql
+psql $DATABASE_URL -f infra/sql/0003_storage.sql
+psql $DATABASE_URL -f infra/sql/0004_widget.sql
+psql $DATABASE_URL -f infra/sql/0005_whatsapp.sql
+( cd apps/agent && pip install -e . && uvicorn app.main:app --port 8001 )
+( cd apps/web   && pnpm install && pnpm dev )  # http://localhost:3000
+```
+
+With `DEV_AUTO_LOGIN=1` and `DEFAULT_CHAT_MODEL=echo/mock` you can exercise
+the full chat → RAG → tool-call pipeline without a single third-party key.
