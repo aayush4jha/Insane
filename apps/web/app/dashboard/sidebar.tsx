@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
-  BookOpen, Bot, CreditCard, LayoutDashboard, LifeBuoy, LineChart,
+  BookOpen, Bot, CreditCard, Crown, LayoutDashboard, LifeBuoy, LineChart,
   MessageSquare, Plug, Settings, ShieldCheck, ShoppingBag, Users, Workflow,
 } from "lucide-react";
 
@@ -23,7 +23,9 @@ const nav = [
   { href: "/dashboard/settings", icon: Settings, label: "Settings" },
 ];
 
-export default function Sidebar({ orgName, orgSlug, role }: { orgName: string; orgSlug: string; role: string }) {
+export default function Sidebar({
+  orgName, orgSlug, role, isPlatformAdmin,
+}: { orgName: string; orgSlug: string; role: string; isPlatformAdmin?: boolean }) {
   const pathname = usePathname();
   return (
     <aside className="w-60 min-h-screen border-r bg-background flex flex-col">
@@ -59,6 +61,14 @@ export default function Sidebar({ orgName, orgSlug, role }: { orgName: string; o
           <span>Role: <span className="capitalize text-foreground">{role}</span></span>
         </div>
         <div className="text-[10px] truncate opacity-60">{orgSlug}</div>
+        {isPlatformAdmin && (
+          <Link
+            href="/admin"
+            className="mt-3 flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-1 text-[11px] text-amber-700 dark:text-amber-300 hover:bg-amber-500/10"
+          >
+            <Crown className="h-3 w-3" /> Platform admin
+          </Link>
+        )}
       </div>
     </aside>
   );
