@@ -13,6 +13,10 @@ class Settings(BaseSettings):
 
     # LLM provider keys (at least one required for the engine to work)
     openai_api_key: str | None = None
+    # Optional override for the OpenAI-compatible base URL. Point at Groq
+    # (https://api.groq.com/openai/v1) or any other OpenAI-compatible host to
+    # swap providers without code changes.
+    openai_base_url: str | None = None
     anthropic_api_key: str | None = None
     google_api_key: str | None = None
 

@@ -10,11 +10,11 @@ from .base import ChatMessage, LLMResponse, StreamEvent, ToolCall, ToolSpec
 
 class OpenAIAdapter:
     name = "openai"
-    api_base = "https://api.openai.com/v1"
+    default_api_base = "https://api.openai.com/v1"
 
-    def __init__(self, *, api_key: str, timeout: float = 60.0) -> None:
+    def __init__(self, *, api_key: str, base_url: str | None = None, timeout: float = 60.0) -> None:
         self._client = httpx.AsyncClient(
-            base_url=self.api_base,
+            base_url=(base_url or self.default_api_base).rstrip("/"),
             headers={"authorization": f"Bearer {api_key}", "content-type": "application/json"},
             timeout=timeout,
         )

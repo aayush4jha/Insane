@@ -16,7 +16,7 @@ def get_adapter(provider: str) -> LLMAdapter:
         if not settings.openai_api_key:
             raise ProviderNotConfigured("OPENAI_API_KEY not set")
         from .openai_adapter import OpenAIAdapter
-        return OpenAIAdapter(api_key=settings.openai_api_key)
+        return OpenAIAdapter(api_key=settings.openai_api_key, base_url=settings.openai_base_url)
 
     if provider == "anthropic":
         if not settings.anthropic_api_key:
