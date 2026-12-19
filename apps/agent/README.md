@@ -1,3 +1,13 @@
+---
+title: Workforce AI Agent
+emoji: 🤖
+colorFrom: indigo
+colorTo: purple
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Workforce AI — agent service
 
 Python FastAPI service that owns the agent loop, RAG and tool execution.
