@@ -17,6 +17,7 @@ dependencies = [
   "beautifulsoup4>=4.12",
   "anyio>=4.6",
   "python-multipart>=0.0.12",
+  "cryptography>=43",
 ]
 
 [project.optional-dependencies]

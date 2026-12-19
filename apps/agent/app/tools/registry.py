@@ -131,6 +131,63 @@ TOOL_REGISTRY: dict[str, ToolDefinition] = {
         requires_approval_default=False,
         execute=_search_knowledge,
     ),
+    "gmail.send_email": ToolDefinition(
+        code="gmail.send_email",
+        name="send_email",
+        description="Send an email from the connected Google account. Requires human approval by default.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "to": {"type": "string", "description": "Comma-separated recipient addresses."},
+                "subject": {"type": "string"},
+                "body": {"type": "string", "description": "Plain-text body."},
+                "cc": {"type": "string"},
+                "bcc": {"type": "string"},
+            },
+            "required": ["to", "subject", "body"],
+            "additionalProperties": False,
+        },
+        requires_approval_default=True,
+        execute=lambda ctx, args: _google_send_email(ctx, args),
+    ),
+    "calendar.create_event": ToolDefinition(
+        code="calendar.create_event",
+        name="create_calendar_event",
+        description="Create an event on the connected Google Calendar and invite attendees. Requires approval by default.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "summary": {"type": "string"},
+                "description": {"type": "string"},
+                "start": {"type": "string", "description": "RFC3339 start time, e.g. 2026-12-20T14:00:00+05:30"},
+                "end": {"type": "string", "description": "RFC3339 end time."},
+                "attendees": {"type": "array", "items": {"type": "string"}},
+                "calendar_id": {"type": "string", "description": "Defaults to 'primary'."},
+            },
+            "required": ["summary", "start", "end"],
+            "additionalProperties": False,
+        },
+        requires_approval_default=True,
+        execute=lambda ctx, args: _google_create_event(ctx, args),
+    ),
+    "calendar.find_free_time": ToolDefinition(
+        code="calendar.find_free_time",
+        name="find_free_time",
+        description="Query a Google Calendar for busy blocks within a time window. Read-only, no approval needed.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "time_min": {"type": "string"},
+                "time_max": {"type": "string"},
+                "calendar_id": {"type": "string"},
+            },
+            "required": ["time_min", "time_max"],
+            "additionalProperties": False,
+        },
+        requires_approval_default=False,
+        execute=lambda ctx, args: _google_find_free_time(ctx, args),
+    ),
+    # handoff must stay last so the registry dict is stable above.
     "handoff.escalate": ToolDefinition(
         code="handoff.escalate",
         name="escalate_to_human",
@@ -148,3 +205,21 @@ TOOL_REGISTRY: dict[str, ToolDefinition] = {
         execute=_escalate_to_human,
     ),
 }
+
+
+# Lazy Google handlers — import at call time so the module imports cleanly
+# even when the cryptography wheel or env keys aren't present.
+
+async def _google_send_email(ctx, args):
+    from .google import send_email
+    return await send_email(ctx, args)
+
+
+async def _google_create_event(ctx, args):
+    from .google import create_calendar_event
+    return await create_calendar_event(ctx, args)
+
+
+async def _google_find_free_time(ctx, args):
+    from .google import find_free_time
+    return await find_free_time(ctx, args)
